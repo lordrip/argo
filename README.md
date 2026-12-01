@@ -17,7 +17,7 @@
 > tracks them. Install it under the upstream name so imports stay unchanged:
 >
 > ```bash
-> npm i -D @argo-video/cli@npm:@thinkless/argo@0.42.1-fork.1
+> npm i -D @argo-video/cli@npm:@thinkless/argo
 > ```
 >
 > Versions are `<upstream version>-fork.N`. Prefer the upstream package once

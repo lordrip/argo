@@ -42,6 +42,14 @@ jobs:
 
       - run: npm test
 
+      # The repo keeps the upstream name: its own demos and CI import
+      # '@argo-video/cli', which Node resolves through package.json's name.
+      # Only the published package is renamed.
+      - run: npm pkg set name=@thinkless/argo
+
       # Fork builds are prereleases (`<upstream>-fork.N`); npm needs an explicit
-      # dist-tag to publish those.
+      # dist-tag to publish those. NODE_AUTH_TOKEN is only for the first
+      # publish, before a trusted publisher exists; npm tries OIDC first.
       - run: npm publish --provenance --access public --tag latest
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
