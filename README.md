@@ -11,6 +11,18 @@
 
 # @argo-video/cli
 
+> **This is a fork, published as `@thinkless/argo`.** It carries fixes that are
+> proposed upstream at [shreyaskarnik/argo](https://github.com/shreyaskarnik/argo)
+> but not merged yet; [lordrip/argo#1](https://github.com/lordrip/argo/issues/1)
+> tracks them. Install it under the upstream name so imports stay unchanged:
+>
+> ```bash
+> npm i -D @argo-video/cli@npm:@thinkless/argo@0.42.1-fork.1
+> ```
+>
+> Versions are `<upstream version>-fork.N`. Prefer the upstream package once
+> these fixes land there.
+
 [![npm version](https://img.shields.io/npm/v/@argo-video/cli)](https://www.npmjs.com/package/@argo-video/cli)
 
 **Turn Playwright demo scripts into polished product demo videos with AI voiceover.**

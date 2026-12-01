@@ -42,4 +42,6 @@ jobs:
 
       - run: npm test
 
-      - run: npm publish --provenance --access public
+      # Fork builds are prereleases (`<upstream>-fork.N`); npm needs an explicit
+      # dist-tag to publish those.
+      - run: npm publish --provenance --access public --tag latest
