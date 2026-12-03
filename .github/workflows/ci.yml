@@ -29,10 +29,9 @@ jobs:
       fail-fast: false
       matrix:
         # Both ends of the supported range (package.json `engines`). Testing
-        # only the top once hid a test that used a Node 22+ API and silently
-        # collected zero assertions below it. The range is a single version
-        # since Node 20 reached end of life; add the floor back when it widens.
-        node: [24]
+        # only the top hid a test that used a Node 22+ API and silently
+        # collected zero assertions everywhere below it.
+        node: [22, 24]
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
