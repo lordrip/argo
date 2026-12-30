@@ -495,7 +495,7 @@ import { defineConfig, demosProject, engines } from '@argo-video/cli';
 
 ## Requirements
 
-- **Node.js** >= 20 (Playwright requires it)
+- **Node.js** >= 22
 - **Playwright** >= 1.59 (peer dependency)
 - **ffmpeg** — system install required for export
 
