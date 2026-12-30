@@ -300,11 +300,14 @@ Custom `test` fixture extends Playwright's `test` with a `narration` fixture tha
 - Shows per-demo status: script exists, manifest exists, video exported, metadata available
 - Displays video size, last modified date, resolution, and browser from `.meta.json`
 - System dark/light mode via `prefers-color-scheme` CSS media query
+- Each demo's preview is opened with that demo's own config (`resolvePreviewOptions`), or the explicit `-c` when given. Passing the root config to every demo makes the preview look for clips under the wrong engine key
 - `discoverDemos(demosDir)` finds all `.scenes.json` files and returns sorted demo names
 
 ## Preview Server (`src/preview.ts`)
 
 - `argo preview <demo>` starts a local server (does not open browser) — user opens the printed URL
+- `argo` commands the preview runs (TTS generation, re-record) must get the explicit `-c` through `argoCommand()`, so clips are made with the config the preview looks them up with
+- `narration-aligned.wav` is only deleted when no scene has text. Text without a clip means the clips are missing, not that the demo is silent
 - Prefers exported MP4 over raw WebM for video seeking (WebM from Playwright lacks cue points)
 - Serves video with HTTP Range requests (required for browser seeking)
 - Overlay edits update the preview layer live but do NOT write to disk until Save is clicked

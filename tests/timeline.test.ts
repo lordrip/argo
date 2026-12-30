@@ -6,6 +6,7 @@ import { ClipCache } from '../src/tts/cache.js';
 import { createWavBuffer } from '../src/tts/engine.js';
 import {
   buildSceneDurationsFromCache,
+  scenesMissingClips,
   buildPlacementsFromTimingAndDurations,
   computeHeadTrimMs,
   shiftPlacements,
@@ -60,5 +61,17 @@ describe('buildSceneDurationsFromCache', () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
+  });
+});
+
+describe('scenesMissingClips', () => {
+  it('lists scenes with text and no clip duration, and skips silent scenes', () => {
+    const entries = [
+      { scene: 'cached', text: 'Hello' },
+      { scene: 'missing', text: 'World' },
+      { scene: 'blank', text: '  ' },
+      { scene: 'silent' },
+    ];
+    expect(scenesMissingClips(entries, { cached: 900 })).toEqual(['missing']);
   });
 });

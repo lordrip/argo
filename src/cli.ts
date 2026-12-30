@@ -11,7 +11,7 @@ import { runPipeline, runBatchPipeline } from './pipeline.js';
 import { init, initFrom } from './init.js';
 import { importVideo } from './import.js';
 import { buildOverlayPngsForImport } from './overlays/render-to-png.js';
-import { startPreviewServer } from './preview.js';
+import { startPreviewServer, type PreviewOptions } from './preview.js';
 import { startDashboardServer } from './dashboard.js';
 import { validateDemo } from './validate.js';
 import { runDoctor, formatDoctorResults } from './doctor.js';
@@ -19,6 +19,7 @@ import { getVideoDurationMs } from './media.js';
 import {
   buildPlacementsFromTimingAndDurations,
   buildSceneDurationsFromCache,
+  scenesMissingClips,
   buildSceneTexts,
   computeHeadTrimMs,
   readScenesManifest,
@@ -83,6 +84,45 @@ async function loadConfigForDemo(demoName: string | undefined, explicitPath?: st
     if (demoConfigPath) return loadConfig(process.cwd(), demoConfigPath);
   }
   return loadConfig(process.cwd(), undefined);
+}
+
+/** The preview options that come from the config. `configPath` is the explicit
+ *  `-c`, which the preview hands to the `argo` commands it runs. */
+function previewOptionsFrom(
+  config: ArgoConfig,
+  configPath: string | undefined,
+): Pick<PreviewOptions, 'ttsDefaults' | 'exportConfig' | 'configPath'> {
+  const exportSize = resolveExportSize(config);
+  return {
+    configPath,
+    ttsDefaults: {
+      voice: config.tts.defaultVoice,
+      speed: config.tts.defaultSpeed,
+      engine: engineCacheKey(config.tts.engine),
+    },
+    exportConfig: {
+      preset: config.export.preset,
+      crf: config.export.crf,
+      fps: config.video.fps,
+      captureWidth: config.video.width,
+      captureHeight: config.video.height,
+      outputWidth: exportSize.width,
+      outputHeight: exportSize.height,
+      deviceScaleFactor: config.video.deviceScaleFactor,
+      thumbnailPath: config.export.thumbnailPath,
+      formats: config.export.formats,
+      transition: config.export.transition,
+      speedRamp: config.export.speedRamp,
+      loudnorm: config.export.audio?.loudnorm,
+      musicPath: config.export.audio?.music,
+      musicVolume: config.export.audio?.musicVolume,
+      watermark: config.export.watermark,
+      sharpen: config.export.sharpen,
+      frame: config.export.frame,
+      motionBlur: config.export.motionBlur,
+      blocksDir: config.blocksDir,
+    },
+  };
 }
 
 export function createProgram(): Command {
@@ -190,6 +230,13 @@ export function createProgram(): Command {
             engine: engineCacheKey(config.tts.engine),
           },
         );
+        const missingClips = scenesMissingClips(manifestEntries, sceneDurations);
+        if (missingClips.length > 0) {
+          console.warn(
+            `Warning: no cached voice clip for ${missingClips.join(', ')}. Subtitles and chapters will use the time ` +
+            `between scene marks instead. Run 'argo ${configPath ? `-c ${configPath} ` : ''}tts generate ${manifestPath}' to create the clips.`,
+          );
+        }
         const untrimmedPlacements = buildPlacementsFromTimingAndDurations(
           timing,
           sceneDurations,
@@ -538,7 +585,6 @@ export function createProgram(): Command {
     .action(async (demo: string | undefined, cmdOpts: { port?: number }) => {
       const configPath = program.opts().config;
       const config = await ensureTTSEngine(await loadConfigForDemo(demo, configPath));
-      const exportSize = resolveExportSize(config);
 
       if (!demo) {
         // Dashboard mode — list all demos
@@ -546,33 +592,8 @@ export function createProgram(): Command {
           demosDir: config.demosDir,
           outputDir: config.outputDir,
           port: cmdOpts.port,
-          ttsDefaults: {
-            voice: config.tts.defaultVoice,
-            speed: config.tts.defaultSpeed,
-            engine: engineCacheKey(config.tts.engine),
-          },
-          exportConfig: {
-            preset: config.export.preset,
-            crf: config.export.crf,
-            fps: config.video.fps,
-            captureWidth: config.video.width,
-            captureHeight: config.video.height,
-            outputWidth: exportSize.width,
-            outputHeight: exportSize.height,
-            deviceScaleFactor: config.video.deviceScaleFactor,
-            thumbnailPath: config.export.thumbnailPath,
-            formats: config.export.formats,
-            transition: config.export.transition,
-            speedRamp: config.export.speedRamp,
-            loudnorm: config.export.audio?.loudnorm,
-            musicPath: config.export.audio?.music,
-            musicVolume: config.export.audio?.musicVolume,
-            watermark: config.export.watermark,
-            sharpen: config.export.sharpen,
-            frame: config.export.frame,
-            motionBlur: config.export.motionBlur,
-            blocksDir: config.blocksDir,
-          },
+          resolvePreviewOptions: async (demoName) =>
+            previewOptionsFrom(await ensureTTSEngine(await loadConfigForDemo(demoName, configPath)), configPath),
         });
         console.log(`\nArgo Dashboard running at: ${url}`);
         console.log('Press Ctrl+C to stop.\n');
@@ -587,33 +608,7 @@ export function createProgram(): Command {
         demosDir: config.demosDir,
         outputDir: config.outputDir,
         port: cmdOpts.port,
-        ttsDefaults: {
-          voice: config.tts.defaultVoice,
-          speed: config.tts.defaultSpeed,
-          engine: engineCacheKey(config.tts.engine),
-        },
-        exportConfig: {
-          preset: config.export.preset,
-          crf: config.export.crf,
-          fps: config.video.fps,
-          captureWidth: config.video.width,
-          captureHeight: config.video.height,
-          outputWidth: exportSize.width,
-          outputHeight: exportSize.height,
-          deviceScaleFactor: config.video.deviceScaleFactor,
-          thumbnailPath: config.export.thumbnailPath,
-          formats: config.export.formats,
-          transition: config.export.transition,
-          speedRamp: config.export.speedRamp,
-          loudnorm: config.export.audio?.loudnorm,
-          musicPath: config.export.audio?.music,
-          musicVolume: config.export.audio?.musicVolume,
-          watermark: config.export.watermark,
-          sharpen: config.export.sharpen,
-          frame: config.export.frame,
-          motionBlur: config.export.motionBlur,
-          blocksDir: config.blocksDir,
-        },
+        ...previewOptionsFrom(config, configPath),
       });
       console.log(`\nArgo Preview running at: ${url}`);
       console.log('Press Ctrl+C to stop.\n');

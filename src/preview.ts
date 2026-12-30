@@ -20,6 +20,7 @@ import type { OverlayManifestEntry, SceneEffect, Zone } from './overlays/types.j
 import { generateSrt, generateVtt } from './subtitles.js';
 import { generateChapterMetadata } from './chapters.js';
 import { exportVideo, checkFfmpeg } from './export.js';
+import { scenesMissingClips } from './timeline.js';
 import { applySpeedRampToTimeline, remapTimeMs } from './speed-ramp.js';
 import {
   exportTimelineRemap,
@@ -72,6 +73,9 @@ export interface PreviewOptions {
   /** `engine` is the TTS engine's `describe()`, part of each clip's cache key. */
   ttsDefaults?: { voice?: string; speed?: number; engine?: TTSEngineMetadata };
   exportConfig?: PreviewExportConfig;
+  /** Explicit `-c` path, passed on to the `argo` commands the preview runs so
+   *  they use the same config as `ttsDefaults`. */
+  configPath?: string;
   regenerateTts?: (args: { manifestPath: string; scene: string }) => Promise<void>;
 }
 
@@ -548,7 +552,22 @@ function refreshPreviewAudioArtifacts(
     sceneDurations[entry.scene] = clipInfo.durationMs;
   }
 
-  writeFileSync(join(demoDir, '.scene-durations.json'), JSON.stringify(sceneDurations, null, 2), 'utf-8');
+  const durationsPath = join(demoDir, '.scene-durations.json');
+  const missingClips = scenesMissingClips(manifest, sceneDurations);
+  if (missingClips.length > 0) {
+    console.warn(`Warning: no voice clip found for ${missingClips.join(', ')}.`);
+  }
+  if (clips.length === 0 && missingClips.length > 0) {
+    // Not a silent demo: its clips are missing, or were made with another
+    // config. Keep the narration on disk and the timing that goes with it.
+    const previousDurations = readJsonFile<Record<string, number>>(durationsPath, {});
+    return {
+      sceneDurations: previousDurations,
+      sceneReport: buildPreviewSceneReport(timing, previousDurations, persistedReport),
+    };
+  }
+
+  writeFileSync(durationsPath, JSON.stringify(sceneDurations, null, 2), 'utf-8');
 
   if (clips.length > 0) {
     const baseReport = buildPreviewSceneReport(timing, sceneDurations, persistedReport);
@@ -561,7 +580,7 @@ function refreshPreviewAudioArtifacts(
     };
   }
 
-  // Silent mode: no clips, build report from timing marks
+  // Silent mode: no scene has text, build report from timing marks
   const alignedPath = join(demoDir, 'narration-aligned.wav');
   if (existsSync(alignedPath)) {
     try { unlinkSync(alignedPath); } catch {}
@@ -572,9 +591,14 @@ function refreshPreviewAudioArtifacts(
   };
 }
 
-async function runPreviewTtsGenerate(manifestPath: string): Promise<void> {
+/** Arguments for `npx` to run an `argo` command with the preview's config. */
+function argoCommand(configPath: string | undefined, ...args: string[]): string[] {
+  return ['argo', ...(configPath ? ['-c', configPath] : []), ...args];
+}
+
+async function runPreviewTtsGenerate(manifestPath: string, configPath?: string): Promise<void> {
   await new Promise<void>((resolve, reject) => {
-    execFile('npx', ['argo', 'tts', 'generate', manifestPath], {
+    execFile('npx', argoCommand(configPath, 'tts', 'generate', manifestPath), {
       env: process.env,
     }, (err, stdout, stderr) => {
       if (err) {
@@ -882,7 +906,7 @@ export async function startPreviewServer(options: PreviewOptions): Promise<{ url
         for await (const chunk of req) chunks.push(chunk as Buffer);
         const { scene } = JSON.parse(Buffer.concat(chunks).toString('utf-8'));
         const manifestPath = join(demosDir, `${demoName}.scenes.json`);
-        const regenerateTts = options.regenerateTts ?? ((args: { manifestPath: string }) => runPreviewTtsGenerate(args.manifestPath));
+        const regenerateTts = options.regenerateTts ?? ((args: { manifestPath: string }) => runPreviewTtsGenerate(args.manifestPath, options.configPath));
         await regenerateTts({ manifestPath, scene });
 
         const refreshed = refreshPreviewAudioArtifacts(demoName, argoDir, demosDir, options.ttsDefaults);
@@ -902,7 +926,7 @@ export async function startPreviewServer(options: PreviewOptions): Promise<{ url
         res.writeHead(200, { 'Content-Type': 'application/json', 'Transfer-Encoding': 'chunked' });
         try {
           await new Promise<void>((resolve, reject) => {
-            const child = execFile('npx', ['argo', 'pipeline', demoName], {
+            const child = execFile('npx', argoCommand(options.configPath, 'pipeline', demoName), {
               env: process.env,
             }, (err, stdout, stderr) => {
               if (err) reject(new Error(stderr || stdout || err.message));
@@ -929,9 +953,9 @@ export async function startPreviewServer(options: PreviewOptions): Promise<{ url
           // Generate TTS clips for any scenes with text (auto-regen before export)
           const manifestPath = join(demosDir, `${demoName}.scenes.json`);
           try {
-            await runPreviewTtsGenerate(manifestPath);
+            await runPreviewTtsGenerate(manifestPath, options.configPath);
           } catch (ttsErr) {
-            console.warn(`Warning: TTS generation failed, exporting without voiceover: ${(ttsErr as Error).message}`);
+            console.warn(`Warning: TTS generation failed, exporting with the voice clips already generated: ${(ttsErr as Error).message}`);
           }
 
           // Refresh aligned audio from current clips + timing

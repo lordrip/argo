@@ -35,6 +35,16 @@ export function buildSceneTexts(entries: SceneManifestEntry[]): Record<string, s
   return sceneTexts;
 }
 
+/** Scenes that have text to speak but no clip in `sceneDurations`. */
+export function scenesMissingClips(
+  entries: Array<{ scene: string; text?: string }>,
+  sceneDurations: Record<string, number>,
+): string[] {
+  return entries
+    .filter((entry) => entry.text?.trim() && !(entry.scene in sceneDurations))
+    .map((entry) => entry.scene);
+}
+
 export function buildSceneDurationsFromCache(
   demoName: string,
   entries: SceneManifestEntry[],
